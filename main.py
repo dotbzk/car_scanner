@@ -19,10 +19,11 @@ app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1"]
 
 
 class Upload(BaseModel):
+    vehicle_id:int=Field(default=1,ge=1)
     source:Literal["csv","mock","manual","example","usb"]
     scenario:str="all"
     date:str=""
-    km:int|None=Field(default=265000,ge=0)
+    km:int|None=Field(default=None,ge=0)
     step:float=.2
     data:str=Field(default="",max_length=12000000)
     faults:str=""
@@ -44,10 +45,22 @@ def update(body:dict[str,str],x_insignia:str=Header()):
     return reply("/api/update",body)
 
 
+class Vehicle(BaseModel):
+    profile:Literal["gm","obd"]
+    brand:str
+    model:str
+
+
+@app.post("/api/vehicles")
+def register(body:Vehicle,x_insignia:str=Header()):
+    if x_insignia!="1": raise HTTPException(403)
+    return reply("/api/vehicles",body.model_dump())
+
+
 @app.post("/api/sessions")
 def save(upload:Upload,x_insignia:str=Header()):
     if x_insignia!="1": raise HTTPException(403)
-    return reply("/api/sessions",upload.model_dump())
+    return reply("/api/sessions",upload.model_dump(exclude_unset=True))
 
 
 @app.post("/api/explain")

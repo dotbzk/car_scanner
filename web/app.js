@@ -19,6 +19,7 @@ const related={engine:["volts","fuel","iat","rail"],inj:["rpm","ect"],dpf:["rpm"
 const channels=()=>selected().filter(k=>!group()||info.meta[k][0]===page||related[page].includes(k))
 async function api(url,body){
  if(archive){
+   if(url.startsWith("/api/info/"))return archive.garage[url.split("/")[3]]||archive.info
    if(url==="/api/info")return archive.info
    let item=archive.sessions[url.split("/")[3]]
    return url.endsWith("replay")?item.rows:item
@@ -30,11 +31,25 @@ async function api(url,body){
  }
  return res.json()
 }
-async function load(id){
+let requestId=0
+async function load(id,vehicleId=info?.vehicle_id){
+ const ticket=++requestId
  clearInterval(timer)
- info=await api("/api/info")
+ if(!vehicleId&&!archive)try{vehicleId=Number(localStorage.vehicleId)}catch{}
+ let next
+ try{next=await api(vehicleId&&vehicleId!==1?"/api/info/"+vehicleId:"/api/info")}
+ catch(error){
+  if(!vehicleId||vehicleId===1)throw error
+  next=await api("/api/info")
+ }
+ if(ticket!==requestId)return
+ info=next
+ if(!archive)try{localStorage.vehicleId=info.vehicle_id}catch{}
  id=id||info.history[0]?.id
- s=id?await api("/api/sessions/"+id):null
+ if(id&&!info.history.some(x=>x.id===+id))throw Error("Сессия другого автомобиля")
+ const record=id?await api("/api/sessions/"+id):null
+ if(ticket!==requestId)return
+ s=record
  index=Math.max(0,(s?.count||0)-1)
  chosen=[];mode="all";render()
 }
@@ -114,6 +129,7 @@ function bindChart(){
 }
 function checks(){
  const list=s.checks.filter(r=>!group()||r.group===page||(page==="engine"&&r.id==="rail"))
+ if(!list.length)return card("Диагностика","В этом профиле для раздела доступны измерения без специализированных правил.")
  const alerts=list.filter(r=>!["NORMAL","INSUFFICIENT_DATA"].includes(r.status))
  const show=r=>`<details ${alerts.includes(r)||page==="reports"?"open":""}><summary>${badge(r.status)}<strong>${r.name}</strong> · ${r.mode}</summary><p>${r.reason}</p><p>${r.required.map(k=>label(k)+" "+unit(k)).join(", ")}</p><p>${r.cause} ${r.action}</p><small>${r.source} Уверенность низкая.</small></details>`
  return card("Результаты проверок · "+alerts.length+" замечаний",alerts.map(show).join("")+list.filter(r=>!alerts.includes(r)).map(show).join(""))
@@ -151,7 +167,7 @@ function reports(){
 }
 function settings(){
  return card("Виджеты обзора",Object.keys(info.meta).filter(k=>k!=="time").map(k=>`<label><input class="widget" type="checkbox" value="${k}" ${widgets.includes(k)?"checked":""}>${label(k)}</label>`).join(""))+
- card("Подключение","OP-COM USB отключён. Версия 1.99 не проверена. Запись в автомобиль недоступна. Данные остаются на этом компьютере.")
+ card("Подключение",archive?"Файл просмотра не проверяет USB.":'<div id="usbDetails">Проверка USB…</div>')
 }
 function body(){
  if(page==="settings")return settings()
@@ -162,7 +178,7 @@ function body(){
  if(page==="reports")return reports()
  let text=""
  if(page==="engine")text=oil()
- if(page==="at")text=card("Идентификация","В отчёте 03.02.2024 указан AWF8HIM4 A20DTR · AISIN0200. Модель не подтверждена. Применяются только общие эвристики.")
+ if(page==="at"&&info.profile==="expert")text=card("Идентификация","В отчёте 03.02.2024 указан AWF8HIM4 A20DTR · AISIN0200. Модель не подтверждена. Применяются только общие эвристики.")
  if(page==="dpf")text=card("Циклы регенерации",`Интервалы, км · ${s.intervals.join(", ")||"—"} / Длительность, с · ${s.durations.join(", ")||"—"} / До следующей, км · ${fmt(s.estimate)}. Нужно минимум три наблюдения.`)
  if(page==="fuel")text=card("Средний расход, л/ч",["all","idle","regen"].map(m=>info.modes[m]+" · "+fmt(s.modes[m]?.fuel?.mean)).join(" / "))
  if(page==="home"){
@@ -174,11 +190,12 @@ function body(){
  return text+plot()+(page==="live"?stats():checks()+stats())
 }
 function dialog(){
- return `<dialog><form><div class="row"><h2>Новая сессия</h2><button type="button" id="close">Закрыть</button></div>
+ return `<dialog><form id="sessionForm"><div class="row"><h2>Новая сессия</h2><button type="button" id="close">Закрыть</button></div>
+ <small>${esc(info.car)} · ${info.profiles[info.profile]}</small>
  <label>Источник<select name="source">${opts(info.sources,"csv")}</select></label>
  <label>Сценарий<select name="scenario">${opts(Object.fromEntries(Object.entries(info.scenarios).map(([k,v])=>[k,v[0]])),"all")}</select></label>
- <p id="condition"></p><label>Пробег, км<input name="km" type="number" value="265000" min="0"></label><small>Если пробег неизвестен, очистите поле</small><label>Дата записи при отсутствии в файле<input type="date" name="date"></label>
- <div id="files">CSV или TXT OP-COM<input type="file" name="file" accept=".csv,.txt"></div>
+ <p id="condition"></p><label>Пробег, км<input name="km" type="number" value="${info.profile==="expert"?265000:""}" min="0"></label><small>Если пробег неизвестен, очистите поле</small><label>Дата записи при отсутствии в файле<input type="date" name="date"></label>
+ <div id="files">${info.profile==="obd"?"CSV измерений, кодов или ответов Time;Response":"CSV или TXT OP-COM"}<input type="file" name="file" accept=".csv,.txt"></div>
  <div id="extra">Дополнительно · коды ошибок<input type="file" name="fault" accept=".csv,.txt"></div>
  <div id="step">Интервал симуляции, с <input name="step" type="number" value="0.2" step="0.05" min="0.05" max="2"></div>
  <div id="manual">Манометр в барах · время от начала записи, секунды. По одной строке на точку.<textarea name="values" placeholder="0,6;1,2"></textarea></div>
@@ -193,7 +210,7 @@ function base64(file){
  })
 }
 function bindDialog(){
- const f=$("form"),el=f.elements
+ const f=$("#sessionForm"),el=f.elements
  $("#new").onclick=()=>$("dialog").showModal()
  $("#close").onclick=()=>$("dialog").close()
  f.onchange=()=>{
@@ -207,7 +224,7 @@ function bindDialog(){
  f.onchange()
  f.onsubmit=async e=>{
   e.preventDefault()
-  const item={source:el.source.value,scenario:el.scenario.value,date:el.date.value,km:el.km.value===""?null:+el.km.value,step:+el.step.value}
+  const item={vehicle_id:info.vehicle_id,source:el.source.value,scenario:el.scenario.value,date:el.date.value,km:el.km.value===""?null:+el.km.value,step:+el.step.value}
   try{
    if(!$("#files").hidden){
     if(!el.file.files.length)throw Error("Выберите файл")
@@ -221,6 +238,86 @@ function bindDialog(){
   }catch(err){$("#msg").textContent=err.message}finally{f.querySelector(".primary").disabled=false}
  }
 }
+let usbTimer,usbState
+function usbLabel(data){
+ const issue=data.devices?.some(d=>d.match!=="candidate"&&(d.problem>0||d.started===false))
+ return {detected:issue?"OP-COM · проверьте драйвер":"OP-COM обнаружен",absent:"OP-COM не найден",
+  candidate:"FTDI · требуется проверка",error:"Ошибка проверки USB",unsupported:"Проверка USB недоступна"}[data.status]||"Проверка USB…"
+}
+function driverText(d){
+ if(d.problem>0)return "Ошибка Windows "+d.problem+({28:" · драйвер не установлен",22:" · устройство отключено",10:" · устройство не запускается"}[d.problem]||"")
+ return d.started==null?"Статус неизвестен":d.started?"Драйвер запущен":"Драйвер не запущен"
+}
+function usbDetails(data){
+ const devices=(data.devices||[]).map(d=>`<p><b>${esc(d.name||"Устройство USB")}</b> · VID ${esc(d.vid)} / PID ${esc(d.pid)}<br>
+ ${({id:"ИД совпадает с OP-COM USB V2 из INF",name:"По названию устройства",candidate:"Чип FTDI, принадлежность к OP-COM не установлена"})[d.match]}<br>
+ ${esc(d.service||"")} ${driverText(d)}</p>`).join("")
+ return `<div class="row"><b>${usbLabel(data)}</b><button id="rescan">Проверить USB</button></div>${devices}
+ <p>Связь с ЭБУ не установлена. Версия прошивки неизвестна. Приложение читает список устройств ОС и не отправляет команды.</p>
+ <small>Если штатная программа видит адаптер, сверьте VID и PID в диспетчере устройств. Для анализа сохраните лог в OP-COM и импортируйте его через «Новая сессия».</small>`
+}
+async function refreshUsb(){
+ clearTimeout(usbTimer)
+ const button=$("#usb")
+ if(!button)return
+ if(usbState)button.textContent=usbLabel(usbState)
+ try{usbState=await api("/api/usb")}catch{usbState={status:"error"}}
+ if(button!==$("#usb"))return
+ button.textContent=usbLabel(usbState)
+ if($("#usbDetails")){
+  $("#usbDetails").innerHTML=usbDetails(usbState)
+  $("#rescan").onclick=refreshUsb
+ }
+ usbTimer=setTimeout(refreshUsb,6000)
+}
+function garagePanel(){
+ const names=Object.fromEntries(info.vehicles.map(v=>[v.id,"№ "+v.id+" · "+v.car+" · "+info.profiles[v.profile]]))
+ return `<div class="row noprint"><label>Автомобиль<select id="vehicle">${opts(names,String(info.vehicle_id))}</select></label>
+ ${archive?"":'<button id="addVehicle">＋ Автомобиль</button>'}</div>
+ <p class="muted">${esc(info.car)} · ${info.profiles[info.profile]}</p>`
+}
+function garageDialog(){
+ return `<dialog id="garage"><form><div class="row"><h2>Добавить автомобиль</h2><button type="button" id="cancelVehicle">Закрыть</button></div>
+ <label>Режим<select name="profile">${opts({gm:info.profiles.gm,obd:info.profiles.obd},"gm")}</select></label>
+ <small>Режим «Insignia · Эксперт» закреплён за вашим A20DTR. Для остальных машин доступен анализ записей. Поддержка конкретного блока зависит от источника файла.</small>
+ <label>Марка<select name="gmBrand">${opts(Object.fromEntries(info.gm_brands.map(x=>[x,x])),"Opel")}</select><input name="brand" maxlength="40" placeholder="Например, Toyota"></label>
+ <label>Модель и обозначение<input name="model" required maxlength="80" placeholder="Модель, год, двигатель"></label>
+ <p class="alert" id="garageError" hidden></p><button class="primary">Создать профиль</button></form></dialog>`
+}
+function bindGarage(){
+ $("#vehicle").onchange=e=>{page="home";load(null,+e.target.value)}
+ if(archive)return
+ $("#usb").onclick=()=>{page="settings";render();$("#usbDetails").scrollIntoView()}
+ refreshUsb()
+ const modal=$("#garage"),form=modal.querySelector("form"),el=form.elements
+ $("#addVehicle").onclick=()=>modal.showModal()
+ $("#cancelVehicle").onclick=()=>modal.close()
+ el.profile.onchange=()=>{
+  el.gmBrand.hidden=el.profile.value!=="gm"
+  el.brand.hidden=!el.gmBrand.hidden
+  el.brand.required=el.gmBrand.hidden
+ }
+ el.profile.onchange()
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const submit=form.querySelector(".primary")
+  submit.disabled=true
+  try{
+   const car=await api("/api/vehicles",{profile:el.profile.value,brand:el.gmBrand.hidden?el.brand.value:el.gmBrand.value,model:el.model.value})
+   page="home";await load(null,car.id)
+  }catch(err){
+   $("#garageError").hidden=false;$("#garageError").textContent=err.message
+  }finally{submit.disabled=false}
+ }
+}
+function navigation(){
+ if(info.profile==="expert")return pages
+ const items={...pages,turbo:"Впуск и наддув"}
+ if(info.profile==="obd")for(const key of ["inj","dpf","egr","at"])delete items[key]
+ return items
+}
+
+
 let updateTimer
 async function updateStatus(action){
  clearTimeout(updateTimer)
@@ -259,17 +356,17 @@ async function updateStatus(action){
 function render(){
  clearInterval(timer);timer=null;dispose?.();dispose=null
  const last=info.history[0]
- $("#app").innerHTML=`<aside><div class="logo"><i>∕∕</i> INSIGNIA</div><nav>${Object.entries(pages).map(([k,v],i)=>`${[2,10].includes(i)?"<hr>":""}<button data-page="${k}" class="${page===k?"active":""}"><span>${String(i+1).padStart(2,"0")}</span>${v}</button>`).join("")}</nav></aside>
- <main><header><div><small>OPEL &nbsp; / &nbsp; INSIGNIA A &nbsp; / &nbsp; 2015</small><h1>${pages[page]}</h1></div>
- <div class="row"><span class="tag">○ USB отключён</span>${archive?"Автономный просмотр":'<button class="primary" id="new">＋ Новая сессия</button>'}</div></header>
+ $("#app").innerHTML=`<aside><div class="logo"><i>∕∕</i> INSIGNIA</div><nav>${Object.entries(navigation()).map(([k,v],i)=>`${[2,10].includes(i)?"<hr>":""}<button data-page="${k}" class="${page===k?"active":""}"><span>${String(i+1).padStart(2,"0")}</span>${v}</button>`).join("")}</nav></aside>
+ <main><header><div><small>${info.profiles[info.profile]}</small><h1>${navigation()[page]}</h1></div>
+ <div class="row">${archive?"":'<button id="usb" class="noprint">Проверка USB…</button>'}${archive?"Автономный просмотр":'<button class="primary" id="new">＋ Новая сессия</button>'}</div></header>
  ${archive?"":'<div class="row noprint"><small id="version" role="status"></small><button id="update" disabled>Обновить</button></div>'}
- <p class="muted">${info.car}</p>
- <div class="alert">При предупреждении о давлении масла на работающем двигателе безопасно остановитесь и заглушите мотор. Для описанного случая нужна проверка манометром в сервисе. Не повторяйте пуски ради записи.</div>
+ ${garagePanel()}
+ ${info.profile==="expert"?'<div class="alert">При предупреждении о давлении масла на работающем двигателе безопасно остановитесь и заглушите мотор. Для описанного случая нужна проверка манометром в сервисе. Не повторяйте пуски ради записи.</div>':'<small>Анализ файлов · общие эвристики. Совместимость с адаптером и блоками автомобиля не проверена.</small>'}
  ${s?`<section><div class="row">${source(s)} <b>${s.scenario} · ${fmt(s.km)} км</b><span>${esc(s.date||s.created)}</span></div>
  <p>${s.condition} · ${s.valid?"Условия найдены":"Недостаточно данных"} ${s.missing.join(", ")}</p>
  <small>${s.count} отсч. · добавлено ${esc(s.created)} · последняя сессия № ${last.id} · ${s.faults.length} кодов</small>
  ${s.ignored.length?`<details><summary>Пропущенные каналы или значения · ${s.ignored.length}</summary>${s.ignored.map(esc).join(", ")}</details>`:""}</section>`:""}
- ${body()}</main>${archive?"":dialog()}`
+ ${body()}</main>${archive?"":dialog()+garageDialog()}`
  document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{page=b.dataset.page;chosen=[];mode="all";render();window.scrollTo(0,0)})
  document.querySelectorAll("[data-load]").forEach(b=>b.onclick=()=>{page="home";load(b.dataset.load)})
  document.querySelectorAll(".widget").forEach(b=>b.onchange=()=>{
@@ -278,6 +375,7 @@ function render(){
  })
  if($("#mode"))$("#mode").onchange=e=>{mode=e.target.value;render()}
  if($("#metric"))$("#metric").onchange=e=>{metric=e.target.value;render()}
+ bindGarage()
  if(!archive){bindDialog();updateStatus()}
  bindChart()
  if($("#explain"))$("#explain").onclick=async()=>{

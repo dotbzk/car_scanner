@@ -10,3 +10,7 @@
 ## Масло
 [Руководство Insignia MY15, с. 108](https://public-servicebox.opel.com/OVddb/OV/en_VX/Insignia/2010_2015/2015/manual_user/om_insignia_kta-2675_13-vx-en_eu_my15_ed0814_38_en_vx_online%5Binsignia%5D.pdf#page=110) описывает краткую индикацию и опасность при горящей лампе на работающем моторе. При таком сигнале безопасно остановиться и выключить двигатель. Численного допуска 1–2 с отсюда вывести нельзя. При описанном повторяющемся предупреждении нужна проверка манометром в сервисе до дальнейшей эксплуатации. Не повторять пуски ради лога. История уплотнения маслоприёмника неизвестна, причина не установлена.
 
+## Обнаружение устройств и OBD-II
+[SetupDiGetClassDevsW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetclassdevsw) перечисляет присутствующие USB-устройства. [SetupDiGetDeviceRegistryPropertyW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceregistrypropertyw) возвращает свойства узла. [CM_Get_DevNode_Status](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_devnode_status) даёт статус и код проблемы. Эти операции не подтверждают связь с ЭБУ. Фактический VID/PID конкретного адаптера на Windows пока не проверен. На macOS используется дерево IOUSB.
+
+Единицы, длина и масштаб ответов Mode 01 сверены с [таблицей OBD-II PID CSS Electronics](https://www.csselectronics.com/pages/obd2-pid-table-on-board-diagnostics-j1979). Импорт файлов не зависит от того, может ли конкретная прошивка OP-COM запрашивать эти параметры.

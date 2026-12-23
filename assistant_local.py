@@ -10,14 +10,14 @@ def explain(session:dict)->str:
     if not MODEL:
         raise ValueError("Локальная модель не настроена")
     summary={
-        "source":session["source"],"scenario":session["scenario"],"valid":session["valid"],
+        "profile":session["profile"],"source":session["source"],"scenario":session["scenario"],"valid":session["valid"],
         "missing":session["missing"],"starts":session["events"],
         "findings":[c for c in session["checks"] if c["status"] in ("WARNING","INFORMATION","CRITICAL")],
         "codes":[[f["code"],f["status"]] for f in session["faults"]],
         "statistics":session["modes"].get("all",{}),
         "previous":session["previous"].get("all",{}),
     }
-    prompt=("Объясни по-русски наблюдения для Opel A20DTR. Отдельно укажи неопределённость, "
+    prompt=("Объясни по-русски наблюдения для выбранного профиля. Профиль expert относится к Opel A20DTR. Для остальных модель неизвестна. Отдельно укажи неопределённость, "
             "связи, гипотезы и проверки в сервисе. Не считай эвристики допусками, "
             "не назначай ремонт, пуски, поездки и управляющие воздействия. "
             "Симуляция не характеризует машину. При тревоге масла нужна проверка манометром.")

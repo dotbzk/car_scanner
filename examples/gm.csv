@@ -1,0 +1,5 @@
+Time;Engine Speed;Vehicle Speed;ECT Sensor;System Voltage;Actual EGR Position;Desired EGR Position;MAF Sensor;Desired MAF
+sec;RPM;km/h;°C;V;%;%;g/s;g/s
+0;1900;50;84;14.1;24;25;30;31
+1;1910;50;84;14.2;23;25;32;31
+2;1890;50;84;14.1;22;24;31;31

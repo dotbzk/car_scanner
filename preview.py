@@ -19,8 +19,14 @@ def preview():
                                         date="03.02.2024" if real else "",
                                         km=None if real else 265000))
             service.create(dict(source="mock"))
+            for profile,brand,model in [("gm","Chevrolet","Cruze · пример"),("obd","OBD-II","Учебный автомобиль")]:
+                car=service.add_vehicle(dict(profile=profile,brand=brand,model=model))
+                raw=Path("examples",profile+".csv").read_bytes()
+                service.create(dict(source="example",vehicle_id=car["id"],data=base64.b64encode(raw).decode()))
             info=service.api("/api/info")
-            data=dict(info=info,sessions={x["id"]:service.session(x["id"]) for x in info["history"]})
+            garage={v["id"]:service.api("/api/info/"+str(v["id"])) for v in info["vehicles"]}
+            data=dict(info=info,garage=garage,sessions={x["id"]:service.session(x["id"])
+                        for entry in garage.values() for x in entry["history"]})
             html=Path("web/offline.html").read_text(encoding="utf8")
             html=html.replace('<link rel="stylesheet" href="/style.css">','<style>'+Path("web/style.css").read_text(encoding="utf8")+'</style>')
             script="window.archive="+json.dumps(data).replace("<",r"\u003c")+";\n"+Path("web/app.js").read_text(encoding="utf8")

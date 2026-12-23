@@ -138,7 +138,7 @@ def starts(rows):
     return events
 
 
-def analyze(record:Record, scenario:str):
+def analyze(record:Record, scenario:str, *, rule_ids=None, scenarios=SCENARIOS):
     rows=record.rows
     for a,b in zip(rows,rows[1:]):
         dt=b["time"]-a["time"]
@@ -155,13 +155,13 @@ def analyze(record:Record, scenario:str):
                 for k,v in r.items():
                     if k!="time": cols.setdefault(k,[]).append((r["time"],v))
         if cols: modes[mode]={k:stats(p) for k,p in cols.items()}
-    name,condition,mode,needed=SCENARIOS[scenario]
+    name,condition,mode,needed=scenarios[scenario]
     events=starts(rows)
     missing=[META[k][2] for k in needed.split() if k not in modes.get(mode,{})]
     valid=any(matches(r,mode) and set(needed.split())<=r.keys() for r in rows)
     if scenario=="cold":
         valid=valid and any(e["ОЖ, °C"] is not None and e["ОЖ, °C"]<35 and "Стартер, с" in e for e in events)
-    checks=[evaluate(rows,r) for r in RULES]
+    checks=[evaluate(rows,r) for r in RULES if rule_ids is None or r["id"] in rule_ids]
     intervals=[]
     durations=[]
     begin=None

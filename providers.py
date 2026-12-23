@@ -21,8 +21,13 @@ class Provider(Protocol):
 
 
 class OpComUsbProvider:
+    @staticmethod
+    def inventory():
+        from usb_devices import inventory
+        return inventory()
+
     def read(self) -> Record:
-        raise ValueError("USB недоступен. Протокол чтения A20DTR не подтверждён.")
+        raise ValueError("Прямое чтение ЭБУ через OP-COM не подтверждено. Используйте импорт файлов.")
 
 
 @dataclass
@@ -103,6 +108,12 @@ for line in CHANNELS:
         ALIAS[name.casefold()] = key
 
 
+ALIAS.update({"engine rpm":"rpm", "control module voltage":"volts",
+              "intake manifold absolute pressure":"map", "calculated engine load":"load",
+              "mass air flow rate":"maf", "mass air flow sensor air flow rate":"maf",
+              "absolute barometric pressure":"baro", "time (s)":"time", "time [s]":"time"})
+
+
 def number(raw: str, key: str, unit: str) -> float | None:
     raw = raw.strip().casefold().replace(",", ".")
     u = unit.strip().lower()
@@ -141,12 +152,16 @@ def fault(code, module, status, description, frame=""):
 class OpComCsvProvider:
     data: bytes
 
-    def read(self) -> Record:
+    def lines(self) -> list[str]:
         try:
             src = self.data.decode("utf-16" if self.data.startswith((b'\xff\xfe',b'\xfe\xff')) else "utf-8-sig")
         except UnicodeError:
             src = self.data.decode("cp1251",errors="replace")
-        lines = src.replace("\0","").splitlines()
+        return src.replace("\0","").splitlines()
+
+    def read(self) -> Record:
+        lines = self.lines()
+        src = "\n".join(lines)
         rec = Record()
         if "Source Address:" in src or "Communication Window>" in src:
             module = "?"
