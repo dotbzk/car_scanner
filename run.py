@@ -16,7 +16,7 @@ def dispatch(path,body=None):
     try:
         if path.startswith("/api/"):
             if path=="/api/update" and body is None:
-                result=updates.state
+                result=dict(updates.state,installed=updates.installed)
             elif path=="/api/update" and isinstance(body,dict) and body.get("action") in ("install","check"):
                 result=updates.start(body["action"]=="install")
             else:

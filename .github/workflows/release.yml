@@ -24,7 +24,7 @@ jobs:
         run: |
           python -c "from updater import VERSION, version; version(VERSION)"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$(Get-Content VERSION)") { throw 'VERSION mismatch' }
-      - run: python -m pip install -r requirements.txt "pyinstaller>=6.12,<7"
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.12,<7" "pywebview>=5.4,<7"
       - run: python -m unittest discover -s tests -v
       - run: python preview.py
       - run: node tests/pages.cjs
@@ -32,17 +32,20 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
-      - name: Package
+      - name: Install Inno Setup
         run: |
-          python -m PyInstaller --clean --onefile --name Insignia --add-data "web/dist:web/dist" --add-data "rules.yaml:." --add-data "VERSION:." --hidden-import sqlalchemy.dialects.sqlite --collect-submodules uvicorn desktop.py
-          if ($LASTEXITCODE) { throw 'build failed' }
-          $version = & .\dist\Insignia.exe --version
-          if ($LASTEXITCODE -or $version -cne (Get-Content VERSION)) { throw 'smoke test failed' }
-          Compress-Archive -Path dist/Insignia.exe,start.cmd,README.md,examples -DestinationPath dist/Insignia-Windows.zip
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 --yes --no-progress
+          }
+      - name: Build native desktop, installer and portable ZIP
+        run: ./packaging_win/build.ps1
+      - name: Test installation, WebView2, upgrade and removal
+        run: ./packaging_win/smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
+            dist/Insignia-Diagnostics-Setup-*.exe
             dist/Insignia.exe
             dist/Insignia-Windows.zip
   publish:
@@ -58,4 +61,4 @@ jobs:
       - name: Publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Insignia.exe Insignia-Windows.zip
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Insignia-Diagnostics-Setup-*.exe Insignia.exe Insignia-Windows.zip

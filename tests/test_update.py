@@ -66,3 +66,40 @@ class TestUpdate(unittest.TestCase):
     def test_api(self):
         self.assertEqual(dispatch("/api/update")[0],200)
         self.assertEqual(dispatch("/api/update",{"action":"other"})[0],422)
+
+    def test_installed_downloads_setup_and_runs_only_on_close(self):
+        self.client.installed = True
+        self.asset["name"] = "Insignia-Diagnostics-Setup-1.10.0.exe"
+        with patch("updater.subprocess.Popen") as launch:
+            self.client.worker(True)
+            self.assertEqual(self.client.state["status"], "ready")
+            launch.assert_not_called()
+            self.assertFalse(self.next.exists())
+            self.client.apply_on_exit()
+            launch.assert_called_once()
+            self.assertEqual(launch.call_args.args[0][0], str(self.client.folder / "setup.exe"))
+
+    def test_changed_setup_is_not_started(self):
+        self.client.installed = True
+        self.asset["name"] = "Insignia-Diagnostics-Setup-1.10.0.exe"
+        self.client.worker(True)
+        (self.client.folder / "setup.exe").write_bytes(b"bad")
+        with patch("updater.subprocess.Popen") as launch:
+            with self.assertRaises(ValueError):
+                self.client.apply_on_exit()
+            launch.assert_not_called()
+
+    def test_installed_does_not_apply_portable_patch(self):
+        self.client.installed = True
+        self.client.worker(True)
+        self.assertEqual(self.client.state["status"], "failed")
+        self.assertFalse(self.next.exists())
+
+    def test_data_directory(self):
+        from desktop import data_path
+        program = self.client.folder / "program"
+        program.mkdir()
+        local = self.client.folder / "local"
+        self.assertEqual(data_path(program, local), program)
+        (program / "installed.ini").touch()
+        self.assertEqual(data_path(program, local), local / "Insignia Diagnostics")

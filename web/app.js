@@ -236,7 +236,7 @@ async function updateStatus(action){
    available:"Доступна версия "+latest,current:"Установлена последняя версия",
    offline:"Нет доступа к релизу. Работаем автономно.",
    failed:"Ошибка загрузки или проверки файла. Версия сохранена.",
-   ready:"Версия "+latest+" готова. Закройте сервер и запустите start.cmd.",
+   ready:result.installed?"Версия "+latest+" готова. Закройте окно для установки.":"Версия "+latest+" готова. Закройте приложение и запустите start.cmd.",
    disabled:"Проверка отключена или используется среда разработки",idle:""
   }
   $("#version").textContent="v"+current+" · "+messages[status]
