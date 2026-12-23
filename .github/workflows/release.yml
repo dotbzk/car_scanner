@@ -1,0 +1,61 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate version
+        run: |
+          python -c "from updater import VERSION, version; version(VERSION)"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$(Get-Content VERSION)") { throw 'VERSION mismatch' }
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.12,<7"
+      - run: python -m unittest discover -s tests -v
+      - run: python preview.py
+      - run: node tests/pages.cjs
+      - run: npm install
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - name: Package
+        run: |
+          python -m PyInstaller --clean --onefile --name Insignia --add-data "web/dist:web/dist" --add-data "rules.yaml:." --add-data "VERSION:." --hidden-import sqlalchemy.dialects.sqlite --collect-submodules uvicorn desktop.py
+          if ($LASTEXITCODE) { throw 'build failed' }
+          $version = & .\dist\Insignia.exe --version
+          if ($LASTEXITCODE -or $version -cne (Get-Content VERSION)) { throw 'smoke test failed' }
+          Compress-Archive -Path dist/Insignia.exe,start.cmd,README.md,examples -DestinationPath dist/Insignia-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/Insignia.exe
+            dist/Insignia-Windows.zip
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Insignia.exe Insignia-Windows.zip

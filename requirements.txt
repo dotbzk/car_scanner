@@ -1,0 +1,9 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pydantic>=2.8,<3
+SQLAlchemy>=2.0,<3
+pandas>=2.2,<4
+numpy>=1.26,<3
+scipy>=1.13,<2
+PyYAML>=6,<7
+httpx>=0.27,<1

@@ -1,0 +1,8 @@
+Time;Engine Speed;Starter;Oil Low;Battery Voltage;ECT Sensor;Oil Temperature;Mechanical Oil Pressure
+sec;RPM;;;V;°C;°C;bar
+0;0;0;1;12,6;14;14;
+0,3;220;1;1;10,7;14;14;
+0,6;820;0;1;12;14;14;0,4
+1,1;910;0;1;13;14;14;0,9
+1,6;880;0;0;14;14;14;2,1
+2;860;0;0;14;14;14;
